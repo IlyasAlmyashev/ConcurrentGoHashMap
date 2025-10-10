@@ -10,9 +10,17 @@ import (
 )
 
 func TestSimpleHash(t *testing.T) {
-	s := SimpleHash("hello")
-	if s != 99162322 {
-		t.Fatalf("expected hash to be 99162322, got %d", s)
+	helloHash := SimpleHash("hello")
+	worldHash := SimpleHash("world")
+	helloHash1 := SimpleHash("hello")
+	if helloHash == worldHash {
+		t.Fatalf("expected hash to be different, got %d", helloHash)
+	}
+	if helloHash != helloHash1 {
+		t.Fatalf("expected hash to be the same, got %d, %d", helloHash, helloHash1)
+	}
+	if helloHash != 99162322 {
+		t.Fatalf("expected hash to be 99162322, got %d", helloHash)
 	}
 }
 
@@ -49,10 +57,16 @@ func TestConcurrentWriters(t *testing.T) {
 	}
 	wg.Wait()
 
-	// quick sanity check: last written keys should exist
-	key := fmt.Sprintf("k-%d-%d", workers-1, ops-1)
-	if _, ok := m.Get(key); !ok {
-		t.Errorf("expected key %s to be present", key)
+	if m.Size() != uint32(workers*ops) {
+		t.Errorf("expected %d keys, got %d", workers*ops, m.Size())
+	}
+	for i := 0; i < workers; i++ {
+		for j := 0; j < ops; j++ {
+			key := fmt.Sprintf("k-%d-%d", i, j)
+			if v, ok := m.Get(key); !ok || v != strconv.Itoa(j) {
+				t.Errorf("expected key %s to be present", key)
+			}
+		}
 	}
 }
 
@@ -63,13 +77,14 @@ func TestConcurrentReadersWriters(t *testing.T) {
 
 	const goroutines = 10
 	const ops = 1000
+	const interval = 100
 
 	for i := 0; i < goroutines; i++ {
 		wg.Add(1)
 		go func(id int) {
 			defer wg.Done()
 			for j := 0; j < ops; j++ {
-				key := fmt.Sprintf("key-%d", rand.Intn(100))
+				key := fmt.Sprintf("key-%d", rand.Intn(interval))
 				if rand.Intn(2) == 0 {
 					m.Put(key, strconv.Itoa(id*1000+j))
 				} else {
@@ -98,7 +113,7 @@ func BenchmarkConcurrentMapSet(b *testing.B) {
 func BenchmarkConcurrentMapGet(b *testing.B) {
 	m := NewConcurrentHashMap()
 	// prefill
-	for i := 0; i < 1_000_0; i++ {
+	for i := 0; i < 10_000; i++ {
 		m.Put(fmt.Sprintf("k-%d", i), strconv.Itoa(i))
 	}
 	b.ResetTimer()

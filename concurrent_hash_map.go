@@ -12,7 +12,7 @@ type ConcurrentHashMap struct {
 
 type node struct {
 	key   string
-	value string
+	value interface{}
 	next  *node
 }
 
@@ -28,7 +28,9 @@ func NewConcurrentHashMapWithCapacity(capacity uint32) *ConcurrentHashMap {
 	}
 }
 
-func (c *ConcurrentHashMap) Put(key string, value string) {
+// TODO add growing and shrinking map algoritm
+// TODO change empty interfaces to generics
+func (c *ConcurrentHashMap) Put(key string, value interface{}) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
 	c.mutexes[i].Lock()
@@ -36,22 +38,25 @@ func (c *ConcurrentHashMap) Put(key string, value string) {
 
 	if c.nodes[i] == nil {
 		c.nodes[i] = &node{key, value, nil}
-	} else {
-		lookupAndPut(key, value, c.nodes[i])
+		return
+	}
+	lookupAndPut(key, value, c.nodes[i])
+}
+
+func lookupAndPut(key string, value interface{}, n *node) {
+	for ; n != nil; n = n.next {
+		if n.key == key {
+			n.value = value
+			return
+		}
+		if n.next == nil {
+			n.next = &node{key, value, nil}
+			return
+		}
 	}
 }
 
-func lookupAndPut(key string, value string, n *node) {
-	if n.key == key {
-		n.value = value
-	} else if n.next == nil {
-		n.next = &node{key, value, nil}
-	} else {
-		lookupAndPut(key, value, n.next)
-	}
-}
-
-func (c *ConcurrentHashMap) Get(key string) (string, bool) {
+func (c *ConcurrentHashMap) Get(key string) (interface{}, bool) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
 	n, ok := nodeLookup(c.nodes[i], key)
@@ -64,19 +69,18 @@ func (c *ConcurrentHashMap) Get(key string) (string, bool) {
 }
 
 func nodeLookup(n *node, key string) (*node, bool) {
-	if n == nil {
-		return nil, false
+	for ; n != nil; n = n.next {
+		if n.key == key {
+			return n, true
+		}
 	}
-	if n.key == key {
-		return n, true
-	}
-	return nodeLookup(n.next, key)
+	return nil, false
 }
 
 func (c *ConcurrentHashMap) Delete(key string) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
-	prev, ok := prevNodeLookup(c.nodes[i], nil, key)
+	prev, ok := prevNodeLookup(c.nodes[i], key)
 	c.mutexes[i].Lock()
 	defer c.mutexes[i].Unlock()
 
@@ -90,14 +94,15 @@ func (c *ConcurrentHashMap) Delete(key string) {
 	}
 }
 
-func prevNodeLookup(n *node, prev *node, key string) (*node, bool) {
-	if n == nil {
-		return nil, false
+func prevNodeLookup(n *node, key string) (*node, bool) {
+	var prev *node
+	for ; n != nil; n = n.next {
+		if n.key == key {
+			return prev, true
+		}
+		prev = n
 	}
-	if n.key == key {
-		return prev, true
-	}
-	return prevNodeLookup(n.next, n, key)
+	return nil, false
 }
 
 func SimpleHash(s string) uint32 {
@@ -112,19 +117,15 @@ func (c *ConcurrentHashMap) Size() uint32 {
 	var count uint32
 
 	for _, n := range c.nodes {
-		nodeCount(n, count)
+		count = nodeCount(n, count)
 	}
 
 	return count
 }
 
 func nodeCount(n *node, count uint32) uint32 {
-	if n == nil {
-		return count
-	}
-	count++
-	if n.next != nil {
-		nodeCount(n, count)
+	for ; n != nil; n = n.next {
+		count++
 	}
 	return count
 }
