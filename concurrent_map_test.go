@@ -25,7 +25,7 @@ func TestSimpleHash(t *testing.T) {
 }
 
 func TestBasicOperations(t *testing.T) {
-	m := NewConcurrentHashMap()
+	m := NewConcurrentHashMap[string]()
 
 	m.Put("foo", "42")
 	if v, ok := m.Get("foo"); !ok || v != "42" {
@@ -39,7 +39,7 @@ func TestBasicOperations(t *testing.T) {
 }
 
 func TestConcurrentWriters(t *testing.T) {
-	m := NewConcurrentHashMap()
+	m := NewConcurrentHashMap[string]()
 	var wg sync.WaitGroup
 
 	const workers = 5
@@ -71,7 +71,7 @@ func TestConcurrentWriters(t *testing.T) {
 }
 
 func TestConcurrentReadersWriters(t *testing.T) {
-	m := NewConcurrentHashMap()
+	m := NewConcurrentHashMap[string]()
 	var wg sync.WaitGroup
 	rand.Seed(time.Now().UnixNano())
 
@@ -99,7 +99,7 @@ func TestConcurrentReadersWriters(t *testing.T) {
 // --- Benchmarks ---
 
 func BenchmarkConcurrentMapSet(b *testing.B) {
-	m := NewConcurrentHashMap()
+	m := NewConcurrentHashMap[string]()
 	b.RunParallel(func(pb *testing.PB) {
 		i := 0
 		for pb.Next() {
@@ -111,7 +111,7 @@ func BenchmarkConcurrentMapSet(b *testing.B) {
 }
 
 func BenchmarkConcurrentMapGet(b *testing.B) {
-	m := NewConcurrentHashMap()
+	m := NewConcurrentHashMap[string]()
 	// prefill
 	for i := 0; i < 10_000; i++ {
 		m.Put(fmt.Sprintf("k-%d", i), strconv.Itoa(i))

@@ -4,71 +4,73 @@ import (
 	"sync"
 )
 
-type ConcurrentHashMap struct {
+type ConcurrentHashMap[V any] struct {
 	capacity uint32
-	nodes    []*node
+	nodes    []*node[V]
 	mutexes  []sync.Mutex
 }
 
-type node struct {
+type node[V any] struct {
 	key   string
-	value interface{}
-	next  *node
+	value V
+	next  *node[V]
 }
 
-func NewConcurrentHashMap() *ConcurrentHashMap {
-	return NewConcurrentHashMapWithCapacity(16)
+func NewConcurrentHashMap[V any]() *ConcurrentHashMap[V] {
+	return NewConcurrentHashMapWithCapacity[V](16)
 }
 
-func NewConcurrentHashMapWithCapacity(capacity uint32) *ConcurrentHashMap {
-	return &ConcurrentHashMap{
+func NewConcurrentHashMapWithCapacity[V any](capacity uint32) *ConcurrentHashMap[V] {
+	return &ConcurrentHashMap[V]{
 		capacity: capacity,
-		nodes:    make([]*node, capacity),
+		nodes:    make([]*node[V], capacity),
 		mutexes:  make([]sync.Mutex, capacity),
 	}
 }
 
 // TODO add growing and shrinking map algoritm
-// TODO change empty interfaces to generics
-func (c *ConcurrentHashMap) Put(key string, value interface{}) {
+func (c *ConcurrentHashMap[V]) Put(key string, value V) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
 	c.mutexes[i].Lock()
 	defer c.mutexes[i].Unlock()
 
 	if c.nodes[i] == nil {
-		c.nodes[i] = &node{key, value, nil}
+		c.nodes[i] = &node[V]{key, value, nil}
 		return
 	}
 	lookupAndPut(key, value, c.nodes[i])
 }
 
-func lookupAndPut(key string, value interface{}, n *node) {
+func lookupAndPut[V any](key string, value V, n *node[V]) {
 	for ; n != nil; n = n.next {
 		if n.key == key {
 			n.value = value
 			return
 		}
 		if n.next == nil {
-			n.next = &node{key, value, nil}
+			n.next = &node[V]{key, value, nil}
 			return
 		}
 	}
 }
 
-func (c *ConcurrentHashMap) Get(key string) (interface{}, bool) {
+// TODO Lock buckets on read for now, implement atomic ops later
+func (c *ConcurrentHashMap[V]) Get(key string) (V, bool) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
+	c.mutexes[i].Lock()
+	defer c.mutexes[i].Unlock()
 	n, ok := nodeLookup(c.nodes[i], key)
 
 	if ok {
 		return n.value, true
 	}
-
-	return "", false
+	var zero V
+	return zero, false
 }
 
-func nodeLookup(n *node, key string) (*node, bool) {
+func nodeLookup[V any](n *node[V], key string) (*node[V], bool) {
 	for ; n != nil; n = n.next {
 		if n.key == key {
 			return n, true
@@ -77,7 +79,7 @@ func nodeLookup(n *node, key string) (*node, bool) {
 	return nil, false
 }
 
-func (c *ConcurrentHashMap) Delete(key string) {
+func (c *ConcurrentHashMap[V]) Delete(key string) {
 	hash := SimpleHash(key)
 	i := hash % c.capacity
 	prev, ok := prevNodeLookup(c.nodes[i], key)
@@ -94,8 +96,8 @@ func (c *ConcurrentHashMap) Delete(key string) {
 	}
 }
 
-func prevNodeLookup(n *node, key string) (*node, bool) {
-	var prev *node
+func prevNodeLookup[V any](n *node[V], key string) (*node[V], bool) {
+	var prev *node[V]
 	for ; n != nil; n = n.next {
 		if n.key == key {
 			return prev, true
@@ -113,7 +115,7 @@ func SimpleHash(s string) uint32 {
 	return hash
 }
 
-func (c *ConcurrentHashMap) Size() uint32 {
+func (c *ConcurrentHashMap[V]) Size() uint32 {
 	var count uint32
 
 	for _, n := range c.nodes {
@@ -123,7 +125,7 @@ func (c *ConcurrentHashMap) Size() uint32 {
 	return count
 }
 
-func nodeCount(n *node, count uint32) uint32 {
+func nodeCount[V any](n *node[V], count uint32) uint32 {
 	for ; n != nil; n = n.next {
 		count++
 	}

@@ -1,3 +1,3 @@
-module awesomeProject
+module concurrentHashMap
 
 go 1.25
