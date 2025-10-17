@@ -42,7 +42,7 @@ func TestConcurrentWriters(t *testing.T) {
 	m := NewConcurrentHashMap[string]()
 	var wg sync.WaitGroup
 
-	const workers = 5
+	const workers = 10
 	const ops = 1000
 
 	for i := 0; i < workers; i++ {
